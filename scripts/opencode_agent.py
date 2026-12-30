@@ -91,7 +91,7 @@ def permissions(commands, reads, writes):
     return rules
 
 
-def config(system, rules, provider=None, key_file=None):
+def config(system, rules, provider=None, key_file=None, model=None):
     """OpenCode's config: one agent, and the provider key read from a file when there is one."""
     cfg = {
         "$schema": "https://opencode.ai/config.json",
@@ -102,6 +102,10 @@ def config(system, rules, provider=None, key_file=None):
     }
     if key_file:
         cfg["providers"] = {provider: {"settings": {"apiKey": "{file:" + str(key_file) + "}"}}}
+        # Groq's free tier caps output tokens per minute at 1000 for its models, and OpenCode asks for
+        # the model's full advertised output budget; a smaller ceiling keeps every request under the cap.
+        if provider == "groq" and model:
+            cfg["providers"][provider]["models"] = {model: {"limit": {"output": 900}}}
     return cfg
 
 
@@ -196,7 +200,7 @@ def run(args, out=sys.stdout):
             key_file.write_text(key, encoding="utf-8")
         rules = permissions(commands, reads, writes)
         cfg_file = home / "opencode.json"
-        cfg_file.write_text(json.dumps(config((system + "\n\n" + note).strip(), rules, provider, key_file), indent=1),
+        cfg_file.write_text(json.dumps(config((system + "\n\n" + note).strip(), rules, provider, key_file, name), indent=1),
                             encoding="utf-8")
         # OpenCode passes its environment to the commands: what it never gets, they cannot get either
         env = {k: v for k, v in os.environ.items()
